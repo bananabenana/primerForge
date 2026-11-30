@@ -90,6 +90,7 @@ required arguments:
 
 optional arguments:
     -o, --out              [file] output filename for primer pair data (default: results.tsv)
+    -c, --min_dataset_coverage [int] proportion of input genomes that need to contain the primer pair for consideration. Useful when 100% coverage is not possible. Values between 0-1 (eg 0.5, or 0.99)
     -B, --bed_file         [file] output filename for primer data in BED file format (default: primers.bed)
     -u, --outgroup         [file] outgroup filename or a file pattern inside double-quotes (eg."*.gbff")
     -b, --bad_sizes        [int,int] a range of PCR product lengths that the outgroup cannot produce (default: same as '--pcr_prod')
