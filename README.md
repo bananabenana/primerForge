@@ -79,6 +79,22 @@ python3 -m unittest discover -s ./primerForge/bin/unit_tests/ -p "*_test.py"
 
 
 ## Usage
+
+### Quick use
+If you want at least 95% coverage of primer pairs across your input genomes:
+```bash
+primerForge \
+    --ingroup "genomes/*.fasta" \
+    --format fasta \
+    --out primerforge_out/primer_pairs.tsv \
+    --bed_file primerforge_out/primer_pairs.bed \
+    --pcr_prod 75,150 \
+    --primer_len 17,24 \
+    --min_dataset_coverage 0.95 \
+    --tm_diff 5 \
+    --num_threads 8
+```
+
 ### Basic usage
 
 ```text
