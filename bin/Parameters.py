@@ -40,6 +40,7 @@ class Parameters():
     _DEF_MIN_PCR = 120
     _DEF_MAX_PCR = 2400
     _DEF_MAX_TM_DIFF = 5.0
+    _DEF_MIN_DATASET_COVERAGE = 1.0
     _DEF_NUM_THREADS = 1
     _DEF_ISPCR_MIN_GOOD = 6
     _DEF_ISPCR_MIN_PERFECT = 8
@@ -68,6 +69,7 @@ class Parameters():
         self.minPcr:int
         self.maxPcr:int
         self.maxTmDiff:float
+        self.minDatasetCoverage:float
         self.disallowedLens:range
         self.numThreads:int
         self.debug:bool
@@ -150,6 +152,7 @@ class Parameters():
         samePrimerTm = self.minTm == other.minTm and self.maxTm == other.maxTm
         samePcrLen = self.minPcr == other.minPcr and self.maxPcr == other.maxPcr
         sameTmDiff = self.maxTmDiff == other.maxTmDiff
+        sameCoverage = self.minDatasetCoverage == other.minDatasetCoverage
         sameBadLens = self.disallowedLens == other.disallowedLens
         
         # determine if primer3 attributes match
@@ -172,7 +175,7 @@ class Parameters():
 
         # evaluate important attributes; all must be equivalent
         return all((sameIngroup, sameOutgroup, samePrimerLens, samePrimerGc, samePrimerTm,
-                    samePcrLen, sameTmDiff, sameBadLens, sameP3, sameIsPcr, sameAddtnl))
+                    samePcrLen, sameTmDiff, sameCoverage, sameBadLens, sameP3, sameIsPcr, sameAddtnl))
     
     def __ne__(self, other:Parameters) -> bool:
         """inequality overload
@@ -269,16 +272,6 @@ class Parameters():
     
     def __checkInstallation(self) -> None:
         """checks the installation of all primerforge dependencies
-
-        Raises:
-            BaseException: incompatible python version
-            BaseException: biopython not installed
-            BaseException: biopython version is bad
-            BaseException: numpy not installed
-            BaseException: primer3-py not installed
-            BaseException: primer3-py version is bad
-            BaseException: scipy not installed
-            BaseException: scipy version is bad
         """
         # constants
         PY_MAJOR = 3
@@ -361,42 +354,6 @@ class Parameters():
     
     def __parseArgs(self) -> None:
         """parses command line arguments
-
-        Raises:
-            BaseException: cannot use wildcards without enclosing them in quotes
-            ValueError: invalid/missing ingroup files
-            ValueError: invalid/missing ingroup files
-            ValueError: invalid/missing outgroup files
-            ValueError: invalid/missing outgroup files
-            ValueError: invalid disallowed sizes: not two values
-            ValueError: invalid disallowed sizes: not int
-            ValueError: invalid file format
-            ValueError: invalid primer length: wrong num arguments
-            ValueError: invalid primer length: not int
-            ValueError: invalid primer length: below minimum threshold
-            ValueError: invalid GC: not two values
-            ValueError: invalid GC: not numeric
-            ValueError: invalid Tm: not two values
-            ValueError: invalid Tm: not numeric
-            ValueError: invalid PCR size: not two values
-            ValueError: invalid PCR size: not int
-            ValueError: Tm difference is not numeric
-            ValueError: num threads is not an integer
-            ValueError: primer3: mv_conc is not numeric
-            ValueError: primer3: dv_conc is not numeric
-            ValueError: primer3: dntp_conc is not numeric
-            ValueError: primer3: dna_conc is not numeric
-            ValueError: primer3: temp_c is not numeric
-            ValueError: primer3: max_loop is not int
-            ValueError: isPcr: minGood is not int
-            ValueError: isPcr: minPerfect is not int
-            ValueError: isPcr: tileSize is not int
-            ValueError: isPcr: tileSize cannot exceed _MIN_LEN
-            ValueError: temp tolerance is not int
-            ValueError: max repeats is not int
-            ValueError: bin size is not int
-            ValueError: tileSize cannot exceed minimum of input primer size
-            ValueError: ingroup file argument is missing
         """
         # constants
         SEP = ","
@@ -414,6 +371,7 @@ class Parameters():
         THREADS_FLAGS = ('-n', '--num_threads')
         PCR_LEN_FLAGS = ('-r', '--pcr_prod')
         TM_DIFF_FLAGS = ('-d', '--tm_diff')
+        COVERAGE_FLAGS = ('-c', '--min_dataset_coverage')
         KEEP_FLAGS = ('-k', '--keep')
         VERSION_FLAGS = ('-v', '--version')
         HELP_FLAGS = ('-h', '--help')
@@ -443,6 +401,7 @@ class Parameters():
                      TM_FLAGS[0][-1] + ":" + \
                      PCR_LEN_FLAGS[0][-1] + ":" + \
                      TM_DIFF_FLAGS[0][-1] + ":" + \
+                     COVERAGE_FLAGS[0][-1] + ":" + \
                      THREADS_FLAGS[0][-1] + ":" + \
                      KEEP_FLAGS[0][-1] + \
                      VERSION_FLAGS[0][-1] + \
@@ -458,6 +417,7 @@ class Parameters():
                      TM_FLAGS[1][2:] + "=",
                      PCR_LEN_FLAGS[1][2:] + "=",
                      TM_DIFF_FLAGS[1][2:] + "=",
+                     COVERAGE_FLAGS[1][2:] + "=",
                      KEEP_FLAGS[1][2:],
                      THREADS_FLAGS[1][2:] + "=",
                      VERSION_FLAGS[1][2:],
@@ -501,10 +461,10 @@ class Parameters():
         ERR_MSG_19 = 'minimum tile size is'
         ERR_MSG_20 = 'tile size cannot exceed smallest primer length'
         ERR_MSG_21 = 'must specify one or more ingroup files'
+        ERR_MSG_22 = 'min_dataset_coverage must be a float between 0.0 and 1.0'
 
         # helper function
         def printHelp(advanced:bool):
-            # constants
             GAP = " "*4
             EOL = "\n"
             SEP_1 = ", "
@@ -512,9 +472,8 @@ class Parameters():
             SEP_3 = ","
             DEF_OPEN = ' (default: '
             CLOSE = ')'
-            WIDTH = max(map(lambda x: len('--' + x.replace("=", '')), LONG_OPTS)) + len(GAP) # argument list determines column width
+            WIDTH = max(map(lambda x: len('--' + x.replace("=", '')), LONG_OPTS)) + len(GAP)
             
-            # primary help message
             HELP_MSG = f"{EOL}Finds pairs of primers suitable for a group of input genomes{EOL}" + \
                        f"{GAP}{self.__author}, 2024{EOL*2}" + \
                        f"If you use this software, please cite our article:{EOL}" + \
@@ -534,6 +493,7 @@ class Parameters():
                        f"{GAP}{TM_FLAGS[0] + SEP_1 + TM_FLAGS[1]:<{WIDTH}}[float,float] a min and max melting temp (°C) specified as a comma separated list{DEF_OPEN}{Parameters._DEF_MIN_TM}{SEP_3}{Parameters._DEF_MAX_TM}{CLOSE}{EOL}" + \
                        f"{GAP}{PCR_LEN_FLAGS[0] + SEP_1 + PCR_LEN_FLAGS[1]:<{WIDTH}}[int(s)] a single PCR product length or a range specified as 'min,max'{DEF_OPEN}{Parameters._DEF_MIN_PCR}{SEP_3}{Parameters._DEF_MAX_PCR}{CLOSE}{EOL}" + \
                        f"{GAP}{TM_DIFF_FLAGS[0] + SEP_1 + TM_DIFF_FLAGS[1]:<{WIDTH}}[float] the maximum allowable Tm difference °C between a pair of primers{DEF_OPEN}{Parameters._DEF_MAX_TM_DIFF}{CLOSE}{EOL}" + \
+                       f"{GAP}{COVERAGE_FLAGS[0] + SEP_1 + COVERAGE_FLAGS[1]:<{WIDTH}}[float] minimum dataset coverage fraction required for kmers/primer pairs (0.0 to 1.0){DEF_OPEN}{Parameters._DEF_MIN_DATASET_COVERAGE}{CLOSE}{EOL}" + \
                        f"{GAP}{THREADS_FLAGS[0] + SEP_1 + THREADS_FLAGS[1]:<{WIDTH}}[int] the number of threads for parallel processing{DEF_OPEN}{Parameters._DEF_NUM_THREADS}{CLOSE}{EOL}" + \
                        f"{GAP}{KEEP_FLAGS[0] + SEP_1 + KEEP_FLAGS[1]:<{WIDTH}}keep intermediate files{DEF_OPEN}{Parameters._DEF_KEEP}{CLOSE}{EOL}" + \
                        f"{GAP}{VERSION_FLAGS[0] + SEP_1 + VERSION_FLAGS[1]:<{WIDTH}}print the version{EOL}" + \
@@ -542,7 +502,6 @@ class Parameters():
                        f"{GAP}{DEBUG_FLAGS[0]:<{WIDTH}}run in debug mode{EOL}" + \
                        f"{GAP}{ADVANCED_FLAGS[0]:<{WIDTH}}print advanced options{EOL}"
             
-            # advanced help message
             ADV_MSG  = f"primer3 parameters:{EOL}" + \
                        f"{GAP}{P3_MV_CONC_FLAGS[0]:<{WIDTH}}[float] monovalent cation concentration (mM){DEF_OPEN}{DEFAULT_P3_ARGS.mv_conc}{CLOSE}{EOL}" + \
                        f"{GAP}{P3_DV_CONC_FLAGS[0]:<{WIDTH}}[float] divalent cation concentration (mM){DEF_OPEN}{DEFAULT_P3_ARGS.dv_conc}{CLOSE}{EOL}" + \
@@ -559,10 +518,7 @@ class Parameters():
                        f"{GAP}{ADDTNL_REPEATS_FLAGS[0]:<{WIDTH}}[int] maximum allowed length (bp) of homopolymers (repeats) in primer sequences{DEF_OPEN}{Parameters._DEF_REPEATS}{CLOSE}{EOL}" + \
                        f"{GAP}{ADDTNL_BINSIZE_FLAGS[0]:<{WIDTH}}[int] maximum allowed length (bp) of contiguous regions of overlapping primers (bins){DEF_OPEN}{Parameters._DEF_BINSIZE}{CLOSE}{EOL}"
             
-            # print the help message
             print(HELP_MSG)
-            
-            # print the advanced help message only if requested
             if advanced:
                 print(ADV_MSG)
             
@@ -571,7 +527,7 @@ class Parameters():
         self.resultsFn = os.path.join(os.getcwd(), Parameters._DEF_RESULTS_FN)
         self.bedFn = os.path.join(os.getcwd(), Parameters._DEF_BED_FN)
         self.outgroupFns = Parameters._DEF_OUTGROUP
-        self.disallowedLens = None # start as None; update at the end
+        self.disallowedLens = None
         self.format = Parameters._DEF_FRMT
         self.minLen = Parameters._DEF_MIN_LEN
         self.maxLen = Parameters._DEF_MAX_LEN
@@ -582,6 +538,7 @@ class Parameters():
         self.minPcr = Parameters._DEF_MIN_PCR
         self.maxPcr = Parameters._DEF_MAX_PCR
         self.maxTmDiff = Parameters._DEF_MAX_TM_DIFF
+        self.minDatasetCoverage = Parameters._DEF_MIN_DATASET_COVERAGE
         self.numThreads = Parameters._DEF_NUM_THREADS
         self.keepIntermediateFiles = Parameters._DEF_KEEP
         self.debug = Parameters._DEF_DEBUG
@@ -593,7 +550,6 @@ class Parameters():
         self.maxRepeatLen = Parameters._DEF_REPEATS
         self.maxBinSize = Parameters._DEF_BINSIZE
         
-        # import default primer3 values
         self.p3_mvConc = DEFAULT_P3_ARGS.mv_conc
         self.p3_dvConc = DEFAULT_P3_ARGS.dv_conc
         self.p3_dntpConc = DEFAULT_P3_ARGS.dntp_conc
@@ -601,39 +557,27 @@ class Parameters():
         self.p3_tempC = DEFAULT_P3_ARGS.temp_c
         self.p3_maxLoop = DEFAULT_P3_ARGS.max_loop
         
-        # check for the advanced option flag
         if ADVANCED_FLAGS[0] in sys.argv:
             self.helpRequested = True
             printHelp(True)
-        
-        # give help if requested
         elif HELP_FLAGS[0] in sys.argv or HELP_FLAGS[1] in sys.argv or len(sys.argv) == 1:
             self.helpRequested = True
             printHelp(False)
-        
-        # print the version if requested
         elif VERSION_FLAGS[0] in sys.argv or VERSION_FLAGS[1] in sys.argv:
             self.helpRequested = True
             print(self.__version)
-        
-        # check the installation if requested
         elif CHECK_FLAGS[0] in sys.argv:
             self.helpRequested = True
             self.__checkInstallation()
-        
         else:
-            # make sure isPcr is installed
             Parameters.__isPcrInstalled()
             
-            # parse command line arguments
             opts,args = getopt.getopt(sys.argv[1:], SHORT_OPTS, LONG_OPTS)
             
-            # abort if args is not empty (happens if wildcards are not enclosed in quotes)
             if args != []:
                 raise BaseException(ERR_MSG_0)
             
             for opt,arg in opts:
-                # get the ingroup filenames
                 if opt in INGROUP_FLAGS:
                     self.ingroupFns = glob.glob(arg)
                     for fn in self.ingroupFns:
@@ -641,16 +585,10 @@ class Parameters():
                             raise ValueError(ERR_MSG_1)
                     if self.ingroupFns == []:
                         raise ValueError(ERR_MSG_1)
-                
-                # get output filename
                 elif opt in OUT_FLAGS:                    
                     self.resultsFn = os.path.abspath(arg)
-                
-                # get the BED filename
                 elif opt in BED_FLAGS:
                     self.bedFn = os.path.abspath(arg)
-                
-                # get the outgroup filenames
                 elif opt in OUTGROUP_FLAGS:
                     self.outgroupFns = glob.glob(arg)
                     for fn in self.outgroupFns:
@@ -658,300 +596,204 @@ class Parameters():
                             raise ValueError(ERR_MSG_2)
                     if self.outgroupFns == []:
                         raise ValueError(ERR_MSG_2)
-                
-                # get the disallowed outgroup pcr product lengths
                 elif opt in DISALLOW_FLAGS:
-                    # split comma-separated list
                     disallowed = arg.split(SEP)
-                    
-                    # make sure exactly two values provided
                     if len(disallowed) != 2:
                         raise ValueError(ERR_MSG_3)
-                    
-                    # coerce lengths to ints
                     try:
                         disallowed = [int(x) for x in disallowed]
                     except:
                         raise ValueError(ERR_MSG_4)
-                    
-                    # save the values
                     self.disallowedLens = range(min(disallowed), max(disallowed)+1)
-                
-                # get the file format
                 elif opt in FMT_FLAGS:
                     if arg not in Parameters.__ALLOWED_FORMATS:
                         raise ValueError(ERR_MSG_5)
                     self.format = arg
-                
-                # get the primer lengths
                 elif opt in PRIMER_LEN_FLAGS:
-                    # split comma-separated list
                     primerRange = arg.split(SEP)
-                    
-                    # make sure at one or two primers specified
                     if len(primerRange) not in {1,2}:
                         raise ValueError(ERR_MSG_6)
-                    
-                    # coerce to lengths to ints
                     try:
                         primerRange = [int(x) for x in primerRange]
                     except:
                         raise ValueError(ERR_MSG_7)
-                    
-                    # make sure that the minimum is within the allowed range
                     if min(primerRange) < Parameters._MIN_LEN:
                         raise ValueError(f"{ERR_MSG_8} {Parameters._MIN_LEN} bp")
-                    
-                    # save values
                     self.minLen = min(primerRange)
                     self.maxLen = max(primerRange)
-                
-                # get the allowed GC range
                 elif opt in GC_FLAGS:
-                    # expecting two values separated by a comma
                     gcRange = arg.split(SEP)
                     if len(gcRange) != 2:
                         raise ValueError(ERR_MSG_9)
-                    
-                    # make sure the values are numeric
                     try:
                         gcRange = [float(x) for x in gcRange]
                     except:
                         raise ValueError(ERR_MSG_10)
-                
-                    # save values
                     self.minGc = min(gcRange)
                     self.maxGc = max(gcRange)
-                
-                # get the allowed Tm range
                 elif opt in TM_FLAGS:
-                    # expecting two values separated by a comma
                     tmRange = arg.split(SEP)
                     if len(tmRange) != 2:
                         raise ValueError(ERR_MSG_11)
-                
-                    # make sure the values are numeric
                     try:
                         tmRange = [float(x) for x in tmRange]
                     except:
                         raise ValueError(ERR_MSG_12)
-                
-                    # save values
                     self.minTm = min(tmRange)
                     self.maxTm = max(tmRange)
-            
-                # get the allowed PCR lengths
                 elif opt in PCR_LEN_FLAGS:
-                    # expecting one or two values
                     pcrRange = arg.split(SEP)
                     if len(pcrRange) not in {1,2}:
                         raise ValueError(ERR_MSG_13)
-                    
-                    # coerce to integers
                     try:
                         pcrRange = [int(x) for x in pcrRange]
                     except:
                         raise ValueError(ERR_MSG_14)
-                
-                    # save values
                     self.minPcr = min(pcrRange)
                     self.maxPcr = max(pcrRange)
-                    
-                    # see if the disallowed needs to be changed
                     if self.disallowedLens is None:
-                        self.disallowedLens = range(self.minPcr,self.maxPcr+1)
-                
-                # get the allowed Tm difference between primer pairs
+                        self.disallowedLens = range(self.minPcr, self.maxPcr+1)
                 elif opt in TM_DIFF_FLAGS:
-                    # make sure input is numeric
                     try:
                         self.maxTmDiff = float(arg)
                     except:
                         raise ValueError(ERR_MSG_15)
-                
-                # get the number of threads to use
+                elif opt in COVERAGE_FLAGS:
+                    try:
+                        self.minDatasetCoverage = float(arg)
+                    except:
+                        raise ValueError(ERR_MSG_22)
+                    if not (0.0 <= self.minDatasetCoverage <= 1.0):
+                        raise ValueError(ERR_MSG_22)
                 elif opt in THREADS_FLAGS:
-                    # make sure input is an integer
                     try:
                         self.numThreads = int(arg)
                     except:
                         raise ValueError(ERR_MSG_16)
-                
-                # update keep to True if requested
-                if opt in KEEP_FLAGS:
+                elif opt in KEEP_FLAGS:
                     self.keepIntermediateFiles = True
-                
-                # update debug to True if requested
                 elif opt in DEBUG_FLAGS:
                     self.debug = True
                     self.keepIntermediateFiles = True
-                
-                # get the primer3 parameters
                 elif opt in P3_MV_CONC_FLAGS:
                     try:
                         self.p3_mvConc = float(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_17}{opt}'")
-                
                 elif opt in P3_DV_CONC_FLAGS:
                     try:
                         self.p3_dvConc = float(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_17}{opt}'")
-                
                 elif opt in P3_DNTP_CONC_FLAGS:
                     try:
                         self.p3_dntpConc = float(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_17}{opt}'")
-                
                 elif opt in P3_DNA_CONC_FLAGS:
                     try:
                         self.p3_dnaConc = float(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_17}{opt}'")
-                
                 elif opt in P3_TEMP_C_FLAGS:
                     try:
                         self.p3_tempC = float(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_17}{opt}'")
-                
                 elif opt in P3_MAX_LOOP_FLAGS:
                     try:
                         self.p3_maxLoop = int(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_18}{opt}'")
-                
-                # get isPcr parameters
                 elif opt in IP_MIN_GOOD_FLAGS:
                     try:
                         self.isPcr_minGood = int(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_18}{opt}'")
-                
                 elif opt in IP_MIN_PERF_FLAGS:
                     try:
                         self.isPcr_minPerfect = int(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_18}{opt}'")
-                
                 elif opt in IP_TILESIZE_FLAGS:
                     try:
                         self.isPcr_tileSize = int(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_18}{opt}'")
-                    
-                    # tilesize cannot be lower than the minimum primer length
                     if self.isPcr_tileSize < Parameters._MIN_LEN:
                         raise ValueError(f"{ERR_MSG_19} {Parameters._MIN_LEN} bp")
-                
-                # get additional advanced parameters
                 elif opt in ADDTNL_DEGREES_FLAGS:
                     try:
                         self.tempTolerance = float(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_17}{opt}")
-                
                 elif opt in ADDTNL_REPEATS_FLAGS:
                     try:
                         self.maxRepeatLen = int(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_18}{opt}")
-                
                 elif opt in ADDTNL_BINSIZE_FLAGS:
                     try:
                         self.maxBinSize = int(arg)
                     except ValueError:
                         raise ValueError(f"{ERR_MSG_18}{opt}")
             
-            # make sure that the tileSize is not larger than the smallest primer length
             if self.isPcr_tileSize > self.minLen:
                 raise ValueError(ERR_MSG_20)
             
-            # update disallowed to match pcr parameters unless it was already specified
             if self.disallowedLens is None:
                 self.disallowedLens = range(self.minPcr, self.maxPcr + 1)
             
-            # make sure an input file was specified
             if self.ingroupFns is None:
                 raise ValueError(ERR_MSG_21)
             
-            # make sure that all genomes are formatted correctly
             self.__checkGenomeFormat()
             
-            # check for existing files
             Parameters.__checkOutputFile(self.resultsFn)
             Parameters.__checkOutputFile(self.bedFn)
     
     def __getIntermediateDirname(self, makeWd:bool) -> str:
         """determines the intermediate directory name and handles checkpointing
-
-        Args:
-            makeWd (bool): should the intermediate directory me made? (exists for testing)
-
-        Returns:
-            str: the name of the intermediate directory
         """
-        # constants
         CP_MSG_A = "\ncheckpoint detected. using cached data found in '"
         CP_MSG_B = "'\nresume previous run (yes; no; abort)? [y/n/a] "
         KILL_MSG = "\naborting\n"
         IGNORE_MSG = "\nignoring checkpoint; starting new run\n"
         INVALID_MSG = "invalid response"
         
-        # initialize a variable to determine if an existing directory was found
         found = False
-        
-        # find all existing Parameters pickles
         allParamFns = glob.glob(os.path.join(os.curdir, f'{Parameters._WORKDIR_PREFIX}*', Parameters.__PICKLE_FNS[Parameters._PARAMS]))
         
-        # if there are existing parameters, then process them
         if allParamFns != []:
-            # sort them by time; most recently created files first
             allParamFns.sort(key=lambda x: os.path.getctime(x), reverse=True)
-            
-            # for each existing Parameter file
             for fn in allParamFns:
-                # load the existing Parameters into memory
                 with open(fn, 'rb') as fh:
                     other:Parameters = pickle.load(fh)
-                
-                # check if it is compatible with the current run; use existing folder if possible
                 if other == self:
                     workdir = os.path.dirname(fn)
                     found = True
                     break
         
-        # ask the user if they want to checkpoint
         if found:
             while True:
-                # print message that a checkpoint was found
                 proceed = input(f"{CP_MSG_A}{workdir}{CP_MSG_B}")
-                
-                # let the user decide
                 if proceed == 'n' or proceed == 'no':
                     print(IGNORE_MSG)
                     found = False
                     break
-                
                 elif proceed == 'y' or proceed == 'yes':
                     print()
                     break
-                
                 elif proceed == 'a' or proceed == 'abort':
                     print(KILL_MSG)
                     self.helpRequested = True
                     break
-                
                 else:
                     print(INVALID_MSG)
         
-        # create new directory if not found or requested to skip existing
         if not found:
-            uid = str(uuid.uuid4()).replace('-','') # don't keep hypens
+            uid = str(uuid.uuid4()).replace('-','')
             workdir = Parameters._WORKDIR_PREFIX + uid
-            
             if makeWd:
                 os.mkdir(workdir)
         
@@ -961,13 +803,8 @@ class Parameters():
     def logRunDetails(self) -> None:
         """saves the details for the current instance of the program
         """
-        # constant
         WIDTH = 34
-        
-        # save the command
         self.log.info(f'{"command:":<{WIDTH}}{" ".join(sys.argv)}')
-        
-        # write the parameters to the log file
         self.log.info(f'{"version:":<{WIDTH}}{self.__version}')
         self.log.info(f'{"ingroup:":<{WIDTH}}{",".join(self.ingroupFns)}')
         self.log.info(f'{"outgroup:":<{WIDTH}}{",".join(self.outgroupFns)}')
@@ -980,75 +817,35 @@ class Parameters():
         self.log.info(f'{"min Tm:":<{WIDTH}}{self.minTm}')
         self.log.info(f'{"max Tm:":<{WIDTH}}{self.maxTm}')
         self.log.info(f'{"max Tm difference:":<{WIDTH}}{self.maxTmDiff}')
+        self.log.info(f'{"min dataset coverage:":<{WIDTH}}{self.minDatasetCoverage}')
         self.log.info(f'{"min PCR size:":<{WIDTH}}{self.minPcr}')
         self.log.info(f'{"max PCR size:":<{WIDTH}}{self.maxPcr}')
         self.log.info(f'{"disallowed outgroup PCR sizes:":<{WIDTH}}{"-".join(map(str,[min(self.disallowedLens),max(self.disallowedLens)]))}')
         self.log.info(f'{"num threads:":<{WIDTH}}{self.numThreads}')
     
     def dumpObj(self, obj:any, fn:str, objName:str, prefix:str='') -> None:
-        """dumps an object in memory to file as a pickle
-
-        Args:
-            obj (any): the object to dump
-            fn (str): the filename where object will be dumped
-            objName (str): the name of the dumped object
-            prefix (str, optional): a prefix for the printed message. Defaults to ''
-        """
-        # messages
         MSG_A = "dumping "
         MSG_B = " to '"
         MSG_C = "'"
-        
-        # start the timer
         clock = Clock()
-        
-        # get the filename
         fn = os.path.join(self.log.debugDir, fn)
-        
-        # determine which filename to print
         printedFn = fn[len(os.getcwd())+1:]
-        
-        # print status
         self.log.info(MSG_A + objName + MSG_B + printedFn + MSG_C)
         clock.printStart(MSG_A + objName + MSG_B + printedFn + MSG_C, prefix=prefix)
-        
-        # dump the object to file
         with open(fn, 'wb') as fh:
             pickle.dump(obj, fh)
-        
-        # print status
         clock.printDone()
         self.log.info(f'done {clock.getTimeString()}')
 
     def loadObj(self, fn:str):
-        """loads an object from a pickle file
-
-        Args:
-            fn (str): a pickle filename
-
-        Returns:
-            any: the unpickled object
-        """
-        # constants
         MSG_A = "loading pickle from '"
         MSG_B = "'"
-        
-        # determine which filename to print
         printedFn = os.path.basename(fn)
-        
-        # start clock
         clock = Clock()
-        
-        # print status
         self.log.info(MSG_A + printedFn + MSG_B)
         clock.printStart(MSG_A + printedFn + MSG_B)
-        
-        # load the pickle
         with open(fn, 'rb') as fh:
             out = pickle.load(fh)
-            
-        # print status
         clock.printDone()
         self.log.info('done ' + clock.getTimeString())
-        
         return out
